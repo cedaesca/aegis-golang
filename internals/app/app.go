@@ -9,8 +9,9 @@ import (
 )
 
 type Application struct {
-	Logger *log.Logger
-	DB     *gorm.DB
+	Logger       *log.Logger
+	DB           *gorm.DB
+	Repositories *Repositories
 }
 
 func NewApplication() (*Application, error) {
@@ -21,9 +22,18 @@ func NewApplication() (*Application, error) {
 		return nil, err
 	}
 
+	err = database.RunMigrations(pgDB)
+
+	if err != nil {
+		return nil, err
+	}
+
+	repositories := NewRepositories(pgDB)
+
 	app := &Application{
-		Logger: logger,
-		DB:     pgDB,
+		Logger:       logger,
+		DB:           pgDB,
+		Repositories: repositories,
 	}
 
 	return app, nil

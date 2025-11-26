@@ -1,6 +1,7 @@
 package database
 
 import (
+	"github.com/cedaesca/aegis-golang/internals/user"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
@@ -14,4 +15,14 @@ func Open() (*gorm.DB, error) {
 	}
 
 	return db, nil
+}
+
+func RunMigrations(db *gorm.DB) error {
+	err := db.AutoMigrate(&user.User{})
+
+	if err != nil {
+		return err
+	}
+
+	return nil
 }
