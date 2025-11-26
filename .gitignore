@@ -22,3 +22,5 @@ Thumbs.db
 /database
 database
 ./database
+connStore.db
+*.db
