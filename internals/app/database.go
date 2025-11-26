@@ -1,12 +1,12 @@
-package database
+package app
 
 import (
-	"github.com/cedaesca/aegis-golang/internals/user"
+	"github.com/cedaesca/aegis-golang/internals/models"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
 
-func Open() (*gorm.DB, error) {
+func OpenDbConnection() (*gorm.DB, error) {
 	dsn := "host=localhost user=postgres password=postgres dbname=postgres port=5432 sslmode=disable TimeZone=America/Caracas"
 	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
 
@@ -17,8 +17,8 @@ func Open() (*gorm.DB, error) {
 	return db, nil
 }
 
-func RunMigrations(db *gorm.DB) error {
-	err := db.AutoMigrate(&user.User{})
+func RunDbMigrations(db *gorm.DB) error {
+	err := db.AutoMigrate(&models.User{}, &models.Reputation{})
 
 	if err != nil {
 		return err

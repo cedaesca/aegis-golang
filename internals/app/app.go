@@ -4,31 +4,31 @@ import (
 	"log"
 	"os"
 
-	"github.com/cedaesca/aegis-golang/internals/database"
+	"github.com/cedaesca/aegis-golang/internals/repositories"
 	"gorm.io/gorm"
 )
 
 type Application struct {
 	Logger       *log.Logger
 	DB           *gorm.DB
-	Repositories *Repositories
+	Repositories *repositories.Repositories
 }
 
 func NewApplication() (*Application, error) {
 	logger := log.New(os.Stdout, "", log.Ldate|log.Ltime)
-	pgDB, err := database.Open()
+	pgDB, err := OpenDbConnection()
 
 	if err != nil {
 		return nil, err
 	}
 
-	err = database.RunMigrations(pgDB)
+	err = RunDbMigrations(pgDB)
 
 	if err != nil {
 		return nil, err
 	}
 
-	repositories := NewRepositories(pgDB)
+	repositories := repositories.NewRepositories(pgDB)
 
 	app := &Application{
 		Logger:       logger,

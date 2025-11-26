@@ -1,16 +1,15 @@
-package app
+package repositories
 
 import (
-	"github.com/cedaesca/aegis-golang/internals/user"
 	"gorm.io/gorm"
 )
 
 type Repositories struct {
-	UserRepository *user.UserRepository
+	UserRepository *UserRepository
 }
 
 func NewRepositories(db *gorm.DB) *Repositories {
-	userRepository := user.NewUserRepository(db)
+	userRepository := NewUserRepository(db)
 
 	return &Repositories{
 		UserRepository: userRepository,
