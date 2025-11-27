@@ -8,11 +8,12 @@ import (
 
 type User struct {
 	gorm.Model
-	JID                string `gorm:"unique"`
+	JID                string `gorm:"column:jid;unique"`
+	LID                string `grom:"column:lid;unique"`
 	PhoneNumber        string `gorm:"unique"`
 	IsAdmin            bool
-	BlockedAt          time.Time
-	LeftAt             time.Time
+	BlockedAt          *time.Time
+	LeftAt             *time.Time
 	InvitedByID        *uint
 	InvitedBy          *User `gorm:"foreignKey:InvitedByID"`
 	BlockedByID        *uint

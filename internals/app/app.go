@@ -1,6 +1,8 @@
 package app
 
 import (
+	"errors"
+	"flag"
 	"log"
 	"os"
 
@@ -18,20 +20,30 @@ type Application struct {
 }
 
 func NewApplication() (*Application, error) {
+	// flags
+	var groupJid string
+
+	flag.StringVar(&groupJid, "groupJid", "", "group where bot will operate on")
+	flag.Parse()
+
+	if groupJid == "" {
+		return nil, errors.New("no group JID provided. Provide a --groupJid flag value")
+	}
+
 	logger := log.New(os.Stdout, "", log.Ldate|log.Ltime)
-	pgDB, err := OpenDbConnection()
+	gormDB, err := OpenDbConnection()
 
 	if err != nil {
 		return nil, err
 	}
 
-	err = RunDbMigrations(pgDB)
+	err = RunDbMigrations(gormDB)
 
 	if err != nil {
 		return nil, err
 	}
 
-	repositories := repositories.NewRepositories(pgDB)
+	repositories := repositories.NewRepositories(gormDB)
 
 	// Commands
 	allCommands := InitCommands(logger)
@@ -39,7 +51,13 @@ func NewApplication() (*Application, error) {
 	commandHandler.Register(allCommands)
 
 	// WhatsApp
-	wab, err := NewWhatsappBot(commandHandler)
+	wab, err := NewWhatsappBot(gormDB, logger, groupJid, commandHandler)
+
+	if err != nil {
+		return nil, err
+	}
+
+	err = wab.SyncParticipants()
 
 	if err != nil {
 		return nil, err
@@ -47,7 +65,7 @@ func NewApplication() (*Application, error) {
 
 	app := &Application{
 		Logger:          logger,
-		DB:              pgDB,
+		DB:              gormDB,
 		Repositories:    repositories,
 		CommandsHandler: commandHandler,
 		WhatsAppBot:     wab,

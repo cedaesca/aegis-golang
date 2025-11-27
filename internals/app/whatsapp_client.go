@@ -3,23 +3,31 @@ package app
 import (
 	"context"
 	"fmt"
+	"log"
 	"os"
+	"time"
 
 	"github.com/cedaesca/aegis-golang/internals/commands"
+	"github.com/cedaesca/aegis-golang/internals/models"
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/mdp/qrterminal/v3"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/store/sqlstore"
+	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 	waLog "go.mau.fi/whatsmeow/util/log"
+	"gorm.io/gorm"
 )
 
 type WhatsAppBot struct {
-	Client *whatsmeow.Client
+	DB       *gorm.DB
+	Logger   *log.Logger
+	Client   *whatsmeow.Client
+	GroupJid types.JID
 }
 
-func NewWhatsappBot(ch *commands.CommandHandler) (*WhatsAppBot, error) {
+func NewWhatsappBot(db *gorm.DB, l *log.Logger, groupJid string, ch *commands.CommandHandler) (*WhatsAppBot, error) {
 	dbLog := waLog.Stdout("Database", "DEBUG", true)
 	ctx := context.Background()
 
@@ -83,7 +91,75 @@ func NewWhatsappBot(ch *commands.CommandHandler) (*WhatsAppBot, error) {
 		}
 	}
 
+	parsedGroupJid, err := types.ParseJID(groupJid)
+
+	if err != nil {
+		return nil, err
+	}
+
 	return &WhatsAppBot{
-		Client: client,
+		DB:       db,
+		Logger:   l,
+		Client:   client,
+		GroupJid: parsedGroupJid,
 	}, nil
+}
+
+func (wb *WhatsAppBot) SyncParticipants() error {
+	ctx := context.Background()
+
+	grInfo, err := wb.Client.GetGroupInfo(ctx, wb.GroupJid)
+
+	if err != nil {
+		return err
+	}
+
+	currentJIDs := make(map[string]struct{})
+
+	for _, participant := range grInfo.Participants {
+		currentJIDs[participant.JID.String()] = struct{}{}
+
+		var user models.User
+		result := wb.DB.Where("jid = ?", participant.JID.String()).First(&user)
+
+		if result.Error != nil && result.Error != gorm.ErrRecordNotFound {
+			return err
+		}
+
+		if result.Error == gorm.ErrRecordNotFound {
+			newUser := models.User{
+				JID:         participant.JID.String(),
+				LID:         participant.LID.String(),
+				PhoneNumber: participant.PhoneNumber.String(),
+				IsAdmin:     participant.IsAdmin,
+			}
+
+			if err := wb.DB.Create(&newUser).Error; err != nil {
+				wb.Logger.Printf("Error creando usuario: %v", err)
+
+				return nil
+			}
+		}
+	}
+
+	var storedParticipants []models.User
+	result := wb.DB.Find(&storedParticipants)
+
+	if result.Error != nil && result.Error != gorm.ErrRecordNotFound {
+		return err
+	}
+
+	// Here we mark participants left at field
+	// If they're no longer in the group
+	for _, user := range storedParticipants {
+		if _, exists := currentJIDs[user.JID]; !exists {
+			now := time.Now()
+
+			if err := wb.DB.Model(&user).Update("left_at", &now).Error; err != nil {
+				wb.Logger.Printf("Error actualizando usuario: %v", err)
+			}
+		}
+	}
+
+	return nil
 }
