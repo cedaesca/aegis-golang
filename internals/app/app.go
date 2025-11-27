@@ -14,6 +14,7 @@ type Application struct {
 	DB              *gorm.DB
 	Repositories    *repositories.Repositories
 	CommandsHandler *commands.CommandHandler
+	WhatsApp        *WhatsApp
 }
 
 func NewApplication() (*Application, error) {
@@ -34,14 +35,22 @@ func NewApplication() (*Application, error) {
 
 	// Commands
 	allCommands := InitCommands(logger)
-	commandsHandler := commands.NewCommandHandler()
-	commandsHandler.Register(allCommands)
+	commandHandler := commands.NewCommandHandler()
+	commandHandler.Register(allCommands)
+
+	// WhatsApp
+	wa, err := NewWhatsappClient(commandHandler)
+
+	if err != nil {
+		return nil, err
+	}
 
 	app := &Application{
 		Logger:          logger,
 		DB:              pgDB,
 		Repositories:    repositories,
-		CommandsHandler: commandsHandler,
+		CommandsHandler: commandHandler,
+		WhatsApp:        wa,
 	}
 
 	return app, nil
