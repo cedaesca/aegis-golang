@@ -19,7 +19,7 @@ type WhatsAppBot struct {
 	Client *whatsmeow.Client
 }
 
-func NewWhatsappClient(ch *commands.CommandHandler) (*WhatsAppBot, error) {
+func NewWhatsappBot(ch *commands.CommandHandler) (*WhatsAppBot, error) {
 	dbLog := waLog.Stdout("Database", "DEBUG", true)
 	ctx := context.Background()
 

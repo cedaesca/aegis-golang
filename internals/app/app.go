@@ -39,7 +39,7 @@ func NewApplication() (*Application, error) {
 	commandHandler.Register(allCommands)
 
 	// WhatsApp
-	wab, err := NewWhatsappClient(commandHandler)
+	wab, err := NewWhatsappBot(commandHandler)
 
 	if err != nil {
 		return nil, err
