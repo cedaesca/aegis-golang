@@ -156,8 +156,18 @@ func (h *CommandHandler) Handle(wc *whatsmeow.Client, em *events.Message) {
 		return
 	}
 
-	response, _ := cmd.Execute(sender, args)
+	response, err := cmd.Execute(sender, args)
 	sendingResponse := response.Private
+
+	if err == ErrInvalidArgs {
+		replyWithReaction(wc, em, string(CommandResponseInvalidArguments))
+		return
+	}
+
+	if err != nil {
+		h.Logger.Printf("ERROR: Executing command: %s - %v", cmd.Trigger(), err)
+		return
+	}
 
 	if isGroup && response.Public != nil {
 		sendingResponse = response.Public
