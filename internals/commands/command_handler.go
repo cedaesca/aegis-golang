@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cedaesca/aegis-golang/internals/models"
+	"github.com/cedaesca/aegis-golang/internals/repositories"
 	"github.com/redis/go-redis/v9"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
@@ -53,7 +55,7 @@ var ErrNoPerms = errors.New("no_permissions")
 var ErrCooldown = errors.New("cooldown")
 
 type Command interface {
-	Execute(args []string) (*CommandResponse, error)
+	Execute(sender *models.User, args []string) (*CommandResponse, error)
 	Usage() error
 	Trigger() string
 	Description() string
@@ -75,16 +77,18 @@ type CommandResponse struct {
 }
 
 type CommandHandler struct {
-	Logger      *log.Logger
-	RedisClient *redis.Client
-	commands    map[string]Command
+	Logger         *log.Logger
+	RedisClient    *redis.Client
+	UserRepository *repositories.UserRepository
+	commands       map[string]Command
 }
 
-func NewCommandHandler(l *log.Logger, rc *redis.Client) *CommandHandler {
+func NewCommandHandler(l *log.Logger, urp *repositories.UserRepository, rc *redis.Client) *CommandHandler {
 	return &CommandHandler{
-		Logger:      l,
-		RedisClient: rc,
-		commands:    make(map[string]Command),
+		Logger:         l,
+		UserRepository: urp,
+		RedisClient:    rc,
+		commands:       make(map[string]Command),
 	}
 }
 
@@ -111,11 +115,24 @@ func (h *CommandHandler) Handle(wc *whatsmeow.Client, em *events.Message) {
 		return
 	}
 
+	var sender *models.User
+
+	isGroup := em.Info.IsGroup
+
+	if isGroup {
+		sender, _ = h.UserRepository.FindByLID(em.Info.Sender.String())
+	} else {
+		sender, _ = h.UserRepository.FindByPhoneNumber(em.Info.Sender.String())
+	}
+
+	if sender == nil {
+		return
+	}
+
 	cmdName := parts[0]
 	args := parts[1:]
 
 	cmd, exists := h.commands[cmdName]
-	isGroup := em.Info.IsGroup
 
 	if !exists {
 		replyWithReaction(wc, em, string(CommandResponseNotFound))
@@ -134,7 +151,7 @@ func (h *CommandHandler) Handle(wc *whatsmeow.Client, em *events.Message) {
 		return
 	}
 
-	response, _ := cmd.Execute(args)
+	response, _ := cmd.Execute(sender, args)
 	sendingResponse := response.Private
 
 	if isGroup && response.Public != nil {

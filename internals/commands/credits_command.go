@@ -1,6 +1,10 @@
 package commands
 
-import "log"
+import (
+	"log"
+
+	"github.com/cedaesca/aegis-golang/internals/models"
+)
 
 type CreditsCommand struct {
 	Logger               *log.Logger
@@ -26,7 +30,7 @@ func NewCreditsCommand(l *log.Logger) *CreditsCommand {
 	}
 }
 
-func (c *CreditsCommand) Execute(args []string) (*CommandResponse, error) {
+func (c *CreditsCommand) Execute(sender *models.User, args []string) (*CommandResponse, error) {
 	return &CommandResponse{
 		Private: &Reply{
 			Text: "*Aegis*\n\nDesarollado por: César Escudero\n\nGitHub: https://github.com/cedaesca",

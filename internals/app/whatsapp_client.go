@@ -28,7 +28,9 @@ type WhatsAppBot struct {
 }
 
 func NewWhatsappBot(db *gorm.DB, l *log.Logger, groupJid string, ch *commands.CommandHandler) (*WhatsAppBot, error) {
-	dbLog := waLog.Stdout("Database", "DEBUG", true)
+	logLvl := os.Getenv("LOG_LEVEL")
+
+	dbLog := waLog.Stdout("Database", logLvl, true)
 	ctx := context.Background()
 
 	deviceName := "Windows"
@@ -46,7 +48,7 @@ func NewWhatsappBot(db *gorm.DB, l *log.Logger, groupJid string, ch *commands.Co
 		return nil, err
 	}
 
-	clientLog := waLog.Stdout("Client", "DEBUG", true)
+	clientLog := waLog.Stdout("Client", logLvl, true)
 	client := whatsmeow.NewClient(deviceStore, clientLog)
 
 	client.AddEventHandler(func(evt interface{}) {

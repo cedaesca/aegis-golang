@@ -54,7 +54,7 @@ func NewApplication() (*Application, error) {
 
 	// Commands
 	allCommands := InitCommands(logger)
-	commandHandler := commands.NewCommandHandler(logger, rc)
+	commandHandler := commands.NewCommandHandler(logger, repositories.UserRepository, rc)
 	commandHandler.Register(allCommands)
 
 	// WhatsApp
