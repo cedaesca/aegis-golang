@@ -6,16 +6,16 @@ import (
 )
 
 type UserRepository struct {
-	db *gorm.DB
+	DB *gorm.DB
 }
 
 func NewUserRepository(db *gorm.DB) *UserRepository {
-	return &UserRepository{db: db}
+	return &UserRepository{DB: db}
 }
 
 func (r *UserRepository) FindByJID(jid string) (*models.User, error) {
 	var user models.User
-	result := r.db.Where("jid = ?", jid).First(&user)
+	result := r.DB.Where("jid = ?", jid).First(&user)
 
 	if result.Error == gorm.ErrRecordNotFound {
 		return nil, nil
@@ -31,7 +31,7 @@ func (r *UserRepository) FindByJID(jid string) (*models.User, error) {
 func (r *UserRepository) FindByPhoneNumber(phoneNumber string) (*models.User, error) {
 	var user models.User
 
-	result := r.db.Where("phone_number = ?", phoneNumber).First(&user)
+	result := r.DB.Where("phone_number = ?", phoneNumber).First(&user)
 
 	if result.Error == gorm.ErrRecordNotFound {
 		return nil, nil
@@ -46,7 +46,7 @@ func (r *UserRepository) FindByPhoneNumber(phoneNumber string) (*models.User, er
 
 func (r *UserRepository) FindByLID(lid string) (*models.User, error) {
 	var user models.User
-	result := r.db.Where("lid = ?", lid).First(&user)
+	result := r.DB.Where("lid = ?", lid).First(&user)
 
 	if result.Error == gorm.ErrRecordNotFound {
 		return nil, nil

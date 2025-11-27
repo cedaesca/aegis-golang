@@ -53,7 +53,7 @@ func NewApplication() (*Application, error) {
 	repositories := repositories.NewRepositories(gormDB)
 
 	// Commands
-	allCommands := InitCommands(logger)
+	allCommands := InitCommands(logger, repositories)
 	commandHandler := commands.NewCommandHandler(logger, repositories.UserRepository, rc)
 	commandHandler.Register(allCommands)
 
@@ -82,9 +82,10 @@ func NewApplication() (*Application, error) {
 	return app, nil
 }
 
-func InitCommands(l *log.Logger) []commands.Command {
+func InitCommands(l *log.Logger, repos *repositories.Repositories) []commands.Command {
 	return []commands.Command{
 		commands.NewCreditsCommand(l),
+		commands.NewReputationCommand(l, repos.UserRepository, repos.ReputationRepository),
 	}
 }
 
