@@ -103,7 +103,13 @@ func (h *CommandHandler) Register(cmds []Command) {
 }
 
 func (h *CommandHandler) Handle(wc *whatsmeow.Client, em *events.Message) {
-	input := em.Message.GetConversation()
+	var input string
+
+	if em.Message.GetExtendedTextMessage() != nil && em.Message.GetExtendedTextMessage().Text != nil && *em.Message.GetExtendedTextMessage().Text != "" {
+		input = *em.Message.GetExtendedTextMessage().Text
+	} else {
+		input = em.Message.GetConversation()
+	}
 
 	if len(input) == 0 || input[0] != '/' {
 		return
