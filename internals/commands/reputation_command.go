@@ -1,8 +1,10 @@
 package commands
 
 import (
+	"fmt"
 	"log"
 
+	"github.com/cedaesca/aegis-golang/internals/models"
 	"github.com/cedaesca/aegis-golang/internals/repositories"
 )
 
@@ -69,6 +71,10 @@ func (c *ReputationCommand) Execute(args []string, exCtx *CommandExecutionContex
 		return c.giveReputation(target, isPositiveRep, exCtx)
 	}
 
+	if action == actionShow {
+		return c.showReputation(target, exCtx)
+	}
+
 	return nil, nil
 }
 
@@ -100,6 +106,51 @@ func (c *ReputationCommand) giveReputation(target string, isPositive bool, exCtx
 		Private: &Reply{
 			Type: ReplyActionTypeReaction,
 			Text: string(CommandResponseSuccess),
+		},
+	}, nil
+}
+
+func (c *ReputationCommand) showReputation(target string, exCtx *CommandExecutionContext) (*CommandResponse, error) {
+	targetLID, err := FormatLID(target)
+
+	if err != nil && target != checkMyselfTarget {
+		return nil, err
+	}
+
+	var targetUser *models.User
+
+	if target == checkMyselfTarget {
+		targetUser = exCtx.Sender
+		err = nil
+	} else {
+		targetUser, err = c.UserRepository.FindByLID(targetLID)
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	err = c.UserRepository.DB.Model(targetUser).Association("ReceivedReputation").Find(&targetUser.ReceivedReputation)
+
+	if err != nil {
+		return nil, err
+	}
+
+	cPositiveReputation := 0
+	cNegativeReputation := 0
+
+	for _, reputation := range targetUser.ReceivedReputation {
+		if reputation.IsPositive {
+			cPositiveReputation = cPositiveReputation + 1
+		} else {
+			cNegativeReputation = cNegativeReputation + 1
+		}
+	}
+
+	return &CommandResponse{
+		Private: &Reply{
+			Type: ReplyActionTypeMessage,
+			Text: fmt.Sprintf("🔼 %d | 🔽 %d", cPositiveReputation, cNegativeReputation),
 		},
 	}, nil
 }

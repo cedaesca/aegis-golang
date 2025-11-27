@@ -7,11 +7,11 @@ import (
 )
 
 type ReputationRepository struct {
-	db *gorm.DB
+	DB *gorm.DB
 }
 
 func NewReputationRepository(db *gorm.DB) *ReputationRepository {
-	return &ReputationRepository{db: db}
+	return &ReputationRepository{DB: db}
 }
 
 func (r *ReputationRepository) GiveReputation(giver *models.User, receiver *models.User, positive bool) (*models.Reputation, error) {
@@ -21,7 +21,7 @@ func (r *ReputationRepository) GiveReputation(giver *models.User, receiver *mode
 		IsPositive: positive,
 	}
 
-	result := r.db.Clauses(clause.OnConflict{
+	result := r.DB.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "receiver_id"}, {Name: "giver_id"}},
 		DoUpdates: clause.AssignmentColumns([]string{"is_positive"}),
 	}).Create(rep)
