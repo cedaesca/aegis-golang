@@ -1,12 +1,17 @@
 package commands
 
-import "log"
+import (
+	"log"
+
+	"github.com/cedaesca/aegis-golang/internals/models"
+)
 
 type CreditsCommand struct {
 	Logger               *log.Logger
 	trigger              string
 	description          string
 	groupCooldown        int
+	personalCooldown     int
 	enforceGroupCooldown bool
 	isAdminOnly          bool
 	visibility           CommandVisibility
@@ -17,14 +22,15 @@ func NewCreditsCommand(l *log.Logger) *CreditsCommand {
 		Logger:               l,
 		trigger:              "creditos",
 		description:          "Muestra información sobre el desarrollador",
-		groupCooldown:        120,
+		groupCooldown:        CommandDefaultGroupCooldown,
+		personalCooldown:     CommandDefaultPersonalCooldown,
 		enforceGroupCooldown: true,
 		isAdminOnly:          false,
-		visibility:           CommandVisibilityPublic,
+		visibility:           CommandVisibilityAll,
 	}
 }
 
-func (c *CreditsCommand) Execute(args []string) (*CommandResponse, *CommandErrorType) {
+func (c *CreditsCommand) Execute(sender *models.User, args []string) (*CommandResponse, error) {
 	return &CommandResponse{
 		Private: &Reply{
 			Text: "*Aegis*\n\nDesarollado por: César Escudero\n\nGitHub: https://github.com/cedaesca",
@@ -59,4 +65,8 @@ func (c *CreditsCommand) IsAdminOnly() bool {
 
 func (c *CreditsCommand) Visibility() CommandVisibility {
 	return c.visibility
+}
+
+func (c *CreditsCommand) PersonalCooldown() int {
+	return c.personalCooldown
 }

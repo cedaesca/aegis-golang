@@ -24,8 +24,8 @@ func main() {
 
 	defer dbInterface.Close()
 
-	app.Logger.Printf("Application started")
-	defer app.Logger.Printf("Application closed")
+	app.Logger.Println("Aegis started")
+	defer app.Logger.Println("Aegis shut down")
 
 	c := make(chan os.Signal, 1)
 	signal.Notify(c, os.Interrupt, syscall.SIGTERM)

@@ -2,8 +2,15 @@ package commands
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"log"
 	"strings"
+	"time"
 
+	"github.com/cedaesca/aegis-golang/internals/models"
+	"github.com/cedaesca/aegis-golang/internals/repositories"
+	"github.com/redis/go-redis/v9"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types/events"
@@ -11,18 +18,13 @@ import (
 )
 
 type CommandVisibility string
-type CommandErrorType string
 type ReplyActionType string
+type CommandResponseEmoji string
 
 const (
-	CommandVisibilityPublic  CommandVisibility = "PUBLIC"
-	CommandVisibilityPrivate CommandVisibility = "PRIVATE"
-)
-
-const (
-	CommandErrorInvalid  CommandErrorType = "invalid_args"
-	CommandErrorNoPerms  CommandErrorType = "no_permissions"
-	CommandErrorCooldown CommandErrorType = "cooldown"
+	CommandVisibilityPublic  CommandVisibility = "public"
+	CommandVisibilityPrivate CommandVisibility = "private"
+	CommandVisibilityAll     CommandVisibility = "all"
 )
 
 const (
@@ -30,12 +32,35 @@ const (
 	ReplyActionTypeReaction ReplyActionType = "reaction"
 )
 
+const (
+	CommandResponseNotFound         CommandResponseEmoji = "❓"
+	CommandResponseInvalidArguments CommandResponseEmoji = "❌"
+	CommandResponseSuccess          CommandResponseEmoji = "✅"
+	CommandResponseCooldown         CommandResponseEmoji = "⏳"
+	CommandResponseForbidden        CommandResponseEmoji = "🚫"
+)
+
+const (
+	CommandDefaultPersonalCooldown int = 10
+	CommandDefaultGroupCooldown    int = 60
+)
+
+const (
+	CommandNotFoundMessage   = "No se encontró ningún comando con ese nombre. Utilice /ayuda para ver los comandos disponibles."
+	CommandPublicOnlyMessage = "Éste comando solo puede utilizarse en el grupo."
+)
+
+var ErrInvalidArgs = errors.New("invalid_args")
+var ErrNoPerms = errors.New("no_permissions")
+var ErrCooldown = errors.New("cooldown")
+
 type Command interface {
-	Execute(args []string) (*CommandResponse, *CommandErrorType)
+	Execute(sender *models.User, args []string) (*CommandResponse, error)
 	Usage() error
 	Trigger() string
 	Description() string
 	GroupCooldown() int
+	PersonalCooldown() int
 	EnforceGroupCooldown() bool
 	IsAdminOnly() bool
 	Visibility() CommandVisibility
@@ -52,12 +77,18 @@ type CommandResponse struct {
 }
 
 type CommandHandler struct {
-	commands map[string]Command
+	Logger         *log.Logger
+	RedisClient    *redis.Client
+	UserRepository *repositories.UserRepository
+	commands       map[string]Command
 }
 
-func NewCommandHandler() *CommandHandler {
+func NewCommandHandler(l *log.Logger, urp *repositories.UserRepository, rc *redis.Client) *CommandHandler {
 	return &CommandHandler{
-		commands: make(map[string]Command),
+		Logger:         l,
+		UserRepository: urp,
+		RedisClient:    rc,
+		commands:       make(map[string]Command),
 	}
 }
 
@@ -84,30 +115,61 @@ func (h *CommandHandler) Handle(wc *whatsmeow.Client, em *events.Message) {
 		return
 	}
 
+	var sender *models.User
+
+	isGroup := em.Info.IsGroup
+
+	if isGroup {
+		sender, _ = h.UserRepository.FindByLID(em.Info.Sender.String())
+	} else {
+		sender, _ = h.UserRepository.FindByPhoneNumber(em.Info.Sender.String())
+	}
+
+	if sender == nil {
+		return
+	}
+
 	cmdName := parts[0]
 	args := parts[1:]
 
 	cmd, exists := h.commands[cmdName]
 
 	if !exists {
+		replyWithReaction(wc, em, string(CommandResponseNotFound))
 		return
 	}
 
-	response, _ := cmd.Execute(args)
+	if cmd.IsAdminOnly() && !sender.IsAdmin {
+		replyWithReaction(wc, em, string(CommandResponseForbidden))
+		return
+	}
 
-	isGroup := em.Info.IsGroup
+	hasCd, _ := h.isCommandOnCooldown(cmdName, em.Info.Chat.String(), isGroup)
+
+	if hasCd {
+		replyWithReaction(wc, em, string(CommandResponseCooldown))
+		return
+	}
+
+	if !isGroup && cmd.Visibility() == CommandVisibilityPublic {
+		replyWithTextMessage(wc, em, CommandPublicOnlyMessage)
+		return
+	}
+
+	response, _ := cmd.Execute(sender, args)
 	sendingResponse := response.Private
 
 	if isGroup && response.Public != nil {
 		sendingResponse = response.Public
 	}
 
+	h.setCooldown(cmd, em, isGroup)
+
 	if sendingResponse.Type == ReplyActionTypeMessage {
 		replyWithTextMessage(wc, em, sendingResponse.Text)
 	} else {
 		replyWithReaction(wc, em, sendingResponse.Text)
 	}
-
 }
 
 func replyWithTextMessage(wc *whatsmeow.Client, em *events.Message, textMessage string) (whatsmeow.SendResponse, error) {
@@ -127,4 +189,44 @@ func replyWithReaction(wc *whatsmeow.Client, em *events.Message, emoji string) (
 	reaction := wc.BuildReaction(em.Info.Chat, em.Info.Sender, em.Info.ID, emoji)
 
 	return wc.SendMessage(context.Background(), em.Info.Chat, reaction)
+}
+
+func getRedisCooldownKey(commandTrigger string, chatJid string) string {
+	return fmt.Sprintf("cooldown:%s:%s", commandTrigger, chatJid)
+}
+
+func (h *CommandHandler) setCooldown(cmd Command, em *events.Message, isGroup bool) error {
+	var cdKey string
+	ctx := context.Background()
+
+	var cd int
+
+	if isGroup && cmd.EnforceGroupCooldown() {
+		cdKey = getRedisCooldownKey(cmd.Trigger(), em.Info.Chat.String())
+		cd = cmd.GroupCooldown()
+	} else {
+		cdKey = getRedisCooldownKey(cmd.Trigger(), em.Info.Sender.String())
+		cd = cmd.PersonalCooldown()
+	}
+
+	_, err := h.RedisClient.Set(ctx, cdKey, "", time.Duration(cd)*time.Second).Result()
+
+	return err
+}
+
+func (h *CommandHandler) isCommandOnCooldown(cn string, chatJid string, isGroup bool) (bool, error) {
+	cdKey := getRedisCooldownKey(cn, chatJid)
+	ctx := context.Background()
+
+	exists, err := h.RedisClient.Exists(ctx, cdKey).Result()
+
+	if err != nil {
+		return false, err
+	}
+
+	if exists == 1 {
+		return true, nil
+	}
+
+	return false, nil
 }

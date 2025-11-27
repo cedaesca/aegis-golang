@@ -9,7 +9,7 @@ import (
 type User struct {
 	gorm.Model
 	JID                string `gorm:"column:jid;unique"`
-	LID                string `grom:"column:lid;unique"`
+	LID                string `gorm:"column:lid;unique"`
 	PhoneNumber        string `gorm:"unique"`
 	IsAdmin            bool
 	BlockedAt          *time.Time

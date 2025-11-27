@@ -2,12 +2,14 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"log"
 	"os"
 
 	"github.com/cedaesca/aegis-golang/internals/commands"
 	"github.com/cedaesca/aegis-golang/internals/repositories"
 	"github.com/joho/godotenv"
+	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 )
 
@@ -17,6 +19,7 @@ type Application struct {
 	Repositories    *repositories.Repositories
 	CommandsHandler *commands.CommandHandler
 	WhatsAppBot     *WhatsAppBot
+	RedisClient     *redis.Client
 }
 
 func NewApplication() (*Application, error) {
@@ -45,11 +48,13 @@ func NewApplication() (*Application, error) {
 		return nil, err
 	}
 
+	rc := InitRedisClient()
+
 	repositories := repositories.NewRepositories(gormDB)
 
 	// Commands
 	allCommands := InitCommands(logger)
-	commandHandler := commands.NewCommandHandler()
+	commandHandler := commands.NewCommandHandler(logger, repositories.UserRepository, rc)
 	commandHandler.Register(allCommands)
 
 	// WhatsApp
@@ -71,6 +76,7 @@ func NewApplication() (*Application, error) {
 		Repositories:    repositories,
 		CommandsHandler: commandHandler,
 		WhatsAppBot:     wab,
+		RedisClient:     rc,
 	}
 
 	return app, nil
@@ -80,4 +86,17 @@ func InitCommands(l *log.Logger) []commands.Command {
 	return []commands.Command{
 		commands.NewCreditsCommand(l),
 	}
+}
+
+func InitRedisClient() *redis.Client {
+	rHost := os.Getenv("REDIS_HOST")
+	rPort := os.Getenv("REDIS_PORT")
+
+	rAddress := fmt.Sprintf("%s:%s", rHost, rPort)
+
+	return redis.NewClient(&redis.Options{
+		Addr:     rAddress,
+		Password: "",
+		DB:       0,
+	})
 }
