@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"regexp"
 	"strings"
 	"time"
 
@@ -53,9 +54,10 @@ const (
 var ErrInvalidArgs = errors.New("invalid_args")
 var ErrNoPerms = errors.New("no_permissions")
 var ErrCooldown = errors.New("cooldown")
+var ErrMustUseInPublic = errors.New("must_use_in_public")
 
 type Command interface {
-	Execute(sender *models.User, args []string) (*CommandResponse, error)
+	Execute(args []string, exCtx *CommandExecutionContext) (*CommandResponse, error)
 	Usage() error
 	Trigger() string
 	Description() string
@@ -74,6 +76,12 @@ type Reply struct {
 type CommandResponse struct {
 	Private *Reply
 	Public  *Reply
+}
+
+type CommandExecutionContext struct {
+	Sender           *models.User
+	IsGroup          bool
+	AegisPhoneNumber string
 }
 
 type CommandHandler struct {
@@ -162,13 +170,35 @@ func (h *CommandHandler) Handle(wc *whatsmeow.Client, em *events.Message) {
 		return
 	}
 
-	response, err := cmd.Execute(sender, args)
-	sendingResponse := response.Private
+	aegisJID := wc.Store.ID.String()
+	re := regexp.MustCompile(`^(\d+)(:\d+)?(@s\.whatsapp\.net)$`)
+	matches := re.FindStringSubmatch(aegisJID)
+	var aegisPhoneNumber string
 
-	if err == ErrInvalidArgs {
+	if len(matches) == 4 {
+		aegisPhoneNumber = matches[1] + matches[3]
+	} else {
+		aegisPhoneNumber = aegisJID
+	}
+
+	response, err := cmd.Execute(args, &CommandExecutionContext{
+		IsGroup:          isGroup,
+		Sender:           sender,
+		AegisPhoneNumber: aegisPhoneNumber,
+	})
+
+	if err == ErrMustUseInPublic {
+		replyWithTextMessage(wc, em, CommandPublicOnlyMessage)
+
+		return
+	}
+
+	if err == ErrInvalidArgs || response == nil {
 		replyWithReaction(wc, em, string(CommandResponseInvalidArguments))
 		return
 	}
+
+	sendingResponse := response.Private
 
 	if err != nil {
 		h.Logger.Printf("ERROR: Executing command: %s - %v", cmd.Trigger(), err)
@@ -245,4 +275,20 @@ func (h *CommandHandler) isCommandOnCooldown(cn string, chatJid string, isGroup 
 	}
 
 	return false, nil
+}
+
+func FormatLID(unformattedLID string) (string, error) {
+	var formattedPattern = regexp.MustCompile(`^\d+@lid$`)
+
+	if formattedPattern.MatchString(unformattedLID) {
+		return unformattedLID, nil
+	}
+
+	var unformattedPattern = regexp.MustCompile(`^@\d+$`)
+
+	if unformattedPattern.MatchString(unformattedLID) {
+		return strings.TrimPrefix(unformattedLID, "@") + "@lid", nil
+	}
+
+	return "", ErrInvalidArgs
 }

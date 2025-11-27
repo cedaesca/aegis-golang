@@ -5,13 +5,16 @@ import (
 )
 
 type Repositories struct {
-	UserRepository *UserRepository
+	UserRepository       *UserRepository
+	ReputationRepository *ReputationRepository
 }
 
 func NewRepositories(db *gorm.DB) *Repositories {
 	userRepository := NewUserRepository(db)
+	reputationRepository := NewReputationRepository(db)
 
 	return &Repositories{
-		UserRepository: userRepository,
+		UserRepository:       userRepository,
+		ReputationRepository: reputationRepository,
 	}
 }

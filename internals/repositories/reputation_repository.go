@@ -1,0 +1,34 @@
+package repositories
+
+import (
+	"github.com/cedaesca/aegis-golang/internals/models"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+type ReputationRepository struct {
+	db *gorm.DB
+}
+
+func NewReputationRepository(db *gorm.DB) *ReputationRepository {
+	return &ReputationRepository{db: db}
+}
+
+func (r *ReputationRepository) GiveReputation(giver *models.User, receiver *models.User, positive bool) (*models.Reputation, error) {
+	rep := &models.Reputation{
+		GiverId:    &giver.ID,
+		ReceiverId: &receiver.ID,
+		IsPositive: positive,
+	}
+
+	result := r.db.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "receiver_id"}, {Name: "giver_id"}},
+		DoUpdates: clause.AssignmentColumns([]string{"is_positive"}),
+	}).Create(rep)
+
+	if result.Error != nil {
+		return nil, result.Error
+	}
+
+	return rep, nil
+}
