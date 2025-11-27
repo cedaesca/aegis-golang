@@ -11,3 +11,12 @@ services:
       POSTGRES_USER: "postgres"
       POSTGRES_PASSWORD: "postgres"
     restart: unless-stopped
+  redis:
+    container_name: "aegisRedis"
+    image: redis:7.2-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - "./database/redis-data:/data"
+    restart: unless-stopped
+    

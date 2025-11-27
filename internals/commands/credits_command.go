@@ -7,6 +7,7 @@ type CreditsCommand struct {
 	trigger              string
 	description          string
 	groupCooldown        int
+	personalCooldown     int
 	enforceGroupCooldown bool
 	isAdminOnly          bool
 	visibility           CommandVisibility
@@ -17,10 +18,11 @@ func NewCreditsCommand(l *log.Logger) *CreditsCommand {
 		Logger:               l,
 		trigger:              "creditos",
 		description:          "Muestra información sobre el desarrollador",
-		groupCooldown:        120,
+		groupCooldown:        CommandDefaultGroupCooldown,
+		personalCooldown:     CommandDefaultPersonalCooldown,
 		enforceGroupCooldown: true,
 		isAdminOnly:          false,
-		visibility:           CommandVisibilityPublic,
+		visibility:           CommandVisibilityAll,
 	}
 }
 
@@ -59,4 +61,8 @@ func (c *CreditsCommand) IsAdminOnly() bool {
 
 func (c *CreditsCommand) Visibility() CommandVisibility {
 	return c.visibility
+}
+
+func (c *CreditsCommand) PersonalCooldown() int {
+	return c.personalCooldown
 }

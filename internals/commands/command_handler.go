@@ -3,8 +3,12 @@ package commands
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log"
 	"strings"
+	"time"
 
+	"github.com/redis/go-redis/v9"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types/events"
@@ -16,8 +20,9 @@ type ReplyActionType string
 type CommandResponseEmoji string
 
 const (
-	CommandVisibilityPublic  CommandVisibility = "PUBLIC"
-	CommandVisibilityPrivate CommandVisibility = "PRIVATE"
+	CommandVisibilityPublic  CommandVisibility = "public"
+	CommandVisibilityPrivate CommandVisibility = "private"
+	CommandVisibilityAll     CommandVisibility = "all"
 )
 
 const (
@@ -29,6 +34,18 @@ const (
 	CommandResponseNotFound         CommandResponseEmoji = "❓"
 	CommandResponseInvalidArguments CommandResponseEmoji = "❌"
 	CommandResponseSuccess          CommandResponseEmoji = "✅"
+	CommandResponseCooldown         CommandResponseEmoji = "⏳"
+	CommandResponseForbidden        CommandResponseEmoji = "🚫"
+)
+
+const (
+	CommandDefaultPersonalCooldown int = 10
+	CommandDefaultGroupCooldown    int = 60
+)
+
+const (
+	CommandNotFoundMessage   = "No se encontró ningún comando con ese nombre. Utilice /ayuda para ver los comandos disponibles."
+	CommandPublicOnlyMessage = "Éste comando solo puede utilizarse en el grupo."
 )
 
 var ErrInvalidArgs = errors.New("invalid_args")
@@ -41,6 +58,7 @@ type Command interface {
 	Trigger() string
 	Description() string
 	GroupCooldown() int
+	PersonalCooldown() int
 	EnforceGroupCooldown() bool
 	IsAdminOnly() bool
 	Visibility() CommandVisibility
@@ -57,12 +75,16 @@ type CommandResponse struct {
 }
 
 type CommandHandler struct {
-	commands map[string]Command
+	Logger      *log.Logger
+	RedisClient *redis.Client
+	commands    map[string]Command
 }
 
-func NewCommandHandler() *CommandHandler {
+func NewCommandHandler(l *log.Logger, rc *redis.Client) *CommandHandler {
 	return &CommandHandler{
-		commands: make(map[string]Command),
+		Logger:      l,
+		RedisClient: rc,
+		commands:    make(map[string]Command),
 	}
 }
 
@@ -100,12 +122,26 @@ func (h *CommandHandler) Handle(wc *whatsmeow.Client, em *events.Message) {
 		return
 	}
 
+	hasCd, _ := h.isCommandOnCooldown(cmdName, em.Info.Chat.String(), isGroup)
+
+	if hasCd {
+		replyWithReaction(wc, em, string(CommandResponseCooldown))
+		return
+	}
+
+	if !isGroup && cmd.Visibility() == CommandVisibilityPublic {
+		replyWithTextMessage(wc, em, CommandPublicOnlyMessage)
+		return
+	}
+
 	response, _ := cmd.Execute(args)
 	sendingResponse := response.Private
 
 	if isGroup && response.Public != nil {
 		sendingResponse = response.Public
 	}
+
+	h.setCooldown(cmd, em, isGroup)
 
 	if sendingResponse.Type == ReplyActionTypeMessage {
 		replyWithTextMessage(wc, em, sendingResponse.Text)
@@ -131,4 +167,44 @@ func replyWithReaction(wc *whatsmeow.Client, em *events.Message, emoji string) (
 	reaction := wc.BuildReaction(em.Info.Chat, em.Info.Sender, em.Info.ID, emoji)
 
 	return wc.SendMessage(context.Background(), em.Info.Chat, reaction)
+}
+
+func getRedisCooldownKey(commandTrigger string, chatJid string) string {
+	return fmt.Sprintf("cooldown:%s:%s", commandTrigger, chatJid)
+}
+
+func (h *CommandHandler) setCooldown(cmd Command, em *events.Message, isGroup bool) error {
+	var cdKey string
+	ctx := context.Background()
+
+	var cd int
+
+	if isGroup && cmd.EnforceGroupCooldown() {
+		cdKey = getRedisCooldownKey(cmd.Trigger(), em.Info.Chat.String())
+		cd = cmd.GroupCooldown()
+	} else {
+		cdKey = getRedisCooldownKey(cmd.Trigger(), em.Info.Sender.String())
+		cd = cmd.PersonalCooldown()
+	}
+
+	_, err := h.RedisClient.Set(ctx, cdKey, "", time.Duration(cd)*time.Second).Result()
+
+	return err
+}
+
+func (h *CommandHandler) isCommandOnCooldown(cn string, chatJid string, isGroup bool) (bool, error) {
+	cdKey := getRedisCooldownKey(cn, chatJid)
+	ctx := context.Background()
+
+	exists, err := h.RedisClient.Exists(ctx, cdKey).Result()
+
+	if err != nil {
+		return false, err
+	}
+
+	if exists == 1 {
+		return true, nil
+	}
+
+	return false, nil
 }
