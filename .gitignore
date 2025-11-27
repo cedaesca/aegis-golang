@@ -24,3 +24,6 @@ database
 ./database
 connStore.db
 *.db
+
+# Environment
+.env

@@ -2,12 +2,12 @@ package app
 
 import (
 	"errors"
-	"flag"
 	"log"
 	"os"
 
 	"github.com/cedaesca/aegis-golang/internals/commands"
 	"github.com/cedaesca/aegis-golang/internals/repositories"
+	"github.com/joho/godotenv"
 	"gorm.io/gorm"
 )
 
@@ -20,14 +20,16 @@ type Application struct {
 }
 
 func NewApplication() (*Application, error) {
-	// flags
-	var groupJid string
+	err := godotenv.Load()
 
-	flag.StringVar(&groupJid, "groupJid", "", "group where bot will operate on")
-	flag.Parse()
+	if err != nil {
+		return nil, err
+	}
+
+	groupJid := os.Getenv("GROUP_JID")
 
 	if groupJid == "" {
-		return nil, errors.New("no group JID provided. Provide a --groupJid flag value")
+		return nil, errors.New("no GROUP_JID provided. Check the .env file")
 	}
 
 	logger := log.New(os.Stdout, "", log.Ldate|log.Ltime)
