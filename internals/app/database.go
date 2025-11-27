@@ -1,13 +1,24 @@
 package app
 
 import (
+	"fmt"
+	"os"
+
 	"github.com/cedaesca/aegis-golang/internals/models"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
 
 func OpenDbConnection() (*gorm.DB, error) {
-	dsn := "host=localhost user=postgres password=postgres dbname=postgres port=5432 sslmode=disable TimeZone=America/Caracas"
+	dbHost := os.Getenv("DB_HOST")
+	dbUser := os.Getenv("DB_USER")
+	dbPassword := os.Getenv("DB_PASSWORD")
+	dbName := os.Getenv("DB_NAME")
+	dbPort := os.Getenv("DB_PORT")
+	dbSsl := os.Getenv("DB_SSL_MODE")
+	dbTz := os.Getenv("DB_TIMEZONE")
+
+	dsn := fmt.Sprintf("host=%s user=%s password=%s dbname=%s port=%s sslmode=%s TimeZone=%s", dbHost, dbUser, dbPassword, dbName, dbPort, dbSsl, dbTz)
 	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
 
 	if err != nil {
