@@ -2,6 +2,7 @@ package commands
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"go.mau.fi/whatsmeow"
@@ -11,8 +12,8 @@ import (
 )
 
 type CommandVisibility string
-type CommandErrorType string
 type ReplyActionType string
+type CommandResponseEmoji string
 
 const (
 	CommandVisibilityPublic  CommandVisibility = "PUBLIC"
@@ -20,18 +21,22 @@ const (
 )
 
 const (
-	CommandErrorInvalid  CommandErrorType = "invalid_args"
-	CommandErrorNoPerms  CommandErrorType = "no_permissions"
-	CommandErrorCooldown CommandErrorType = "cooldown"
-)
-
-const (
 	ReplyActionTypeMessage  ReplyActionType = "message"
 	ReplyActionTypeReaction ReplyActionType = "reaction"
 )
 
+const (
+	CommandResponseNotFound         CommandResponseEmoji = "❓"
+	CommandResponseInvalidArguments CommandResponseEmoji = "❌"
+	CommandResponseSuccess          CommandResponseEmoji = "✅"
+)
+
+var ErrInvalidArgs = errors.New("invalid_args")
+var ErrNoPerms = errors.New("no_permissions")
+var ErrCooldown = errors.New("cooldown")
+
 type Command interface {
-	Execute(args []string) (*CommandResponse, *CommandErrorType)
+	Execute(args []string) (*CommandResponse, error)
 	Usage() error
 	Trigger() string
 	Description() string
@@ -88,14 +93,14 @@ func (h *CommandHandler) Handle(wc *whatsmeow.Client, em *events.Message) {
 	args := parts[1:]
 
 	cmd, exists := h.commands[cmdName]
+	isGroup := em.Info.IsGroup
 
 	if !exists {
+		replyWithReaction(wc, em, string(CommandResponseNotFound))
 		return
 	}
 
 	response, _ := cmd.Execute(args)
-
-	isGroup := em.Info.IsGroup
 	sendingResponse := response.Private
 
 	if isGroup && response.Public != nil {
@@ -107,7 +112,6 @@ func (h *CommandHandler) Handle(wc *whatsmeow.Client, em *events.Message) {
 	} else {
 		replyWithReaction(wc, em, sendingResponse.Text)
 	}
-
 }
 
 func replyWithTextMessage(wc *whatsmeow.Client, em *events.Message, textMessage string) (whatsmeow.SendResponse, error) {

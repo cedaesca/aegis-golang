@@ -24,7 +24,7 @@ func NewCreditsCommand(l *log.Logger) *CreditsCommand {
 	}
 }
 
-func (c *CreditsCommand) Execute(args []string) (*CommandResponse, *CommandErrorType) {
+func (c *CreditsCommand) Execute(args []string) (*CommandResponse, error) {
 	return &CommandResponse{
 		Private: &Reply{
 			Text: "*Aegis*\n\nDesarollado por: César Escudero\n\nGitHub: https://github.com/cedaesca",
