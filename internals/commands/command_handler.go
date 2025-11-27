@@ -139,6 +139,11 @@ func (h *CommandHandler) Handle(wc *whatsmeow.Client, em *events.Message) {
 		return
 	}
 
+	if cmd.IsAdminOnly() && !sender.IsAdmin {
+		replyWithReaction(wc, em, string(CommandResponseForbidden))
+		return
+	}
+
 	hasCd, _ := h.isCommandOnCooldown(cmdName, em.Info.Chat.String(), isGroup)
 
 	if hasCd {
