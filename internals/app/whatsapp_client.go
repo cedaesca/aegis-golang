@@ -15,11 +15,11 @@ import (
 	waLog "go.mau.fi/whatsmeow/util/log"
 )
 
-type WhatsApp struct {
+type WhatsAppBot struct {
 	Client *whatsmeow.Client
 }
 
-func NewWhatsappClient(ch *commands.CommandHandler) (*WhatsApp, error) {
+func NewWhatsappClient(ch *commands.CommandHandler) (*WhatsAppBot, error) {
 	dbLog := waLog.Stdout("Database", "DEBUG", true)
 	ctx := context.Background()
 
@@ -83,7 +83,7 @@ func NewWhatsappClient(ch *commands.CommandHandler) (*WhatsApp, error) {
 		}
 	}
 
-	return &WhatsApp{
+	return &WhatsAppBot{
 		Client: client,
 	}, nil
 }

@@ -31,5 +31,5 @@ func main() {
 	signal.Notify(c, os.Interrupt, syscall.SIGTERM)
 	<-c
 
-	app.WhatsApp.Client.Disconnect()
+	app.WhatsAppBot.Client.Disconnect()
 }
