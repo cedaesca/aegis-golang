@@ -17,14 +17,6 @@ import (
 	waLog "go.mau.fi/whatsmeow/util/log"
 )
 
-func eventHandler(evt interface{}) {
-	switch v := evt.(type) {
-	case *events.Message:
-		fmt.Println("Received a message!", v.Message.GetConversation())
-		fmt.Printf("Sender User? %v\n", v.Info.Sender)
-	}
-}
-
 func main() {
 	app, err := app.NewApplication()
 
@@ -60,7 +52,18 @@ func main() {
 
 	clientLog := waLog.Stdout("Client", "DEBUG", true)
 	client := whatsmeow.NewClient(deviceStore, clientLog)
-	client.AddEventHandler(eventHandler)
+
+	client.AddEventHandler(func(evt interface{}) {
+		switch v := evt.(type) {
+
+		case *events.Message:
+			if v.Info.IsFromMe {
+				return
+			}
+
+			go app.CommandsHandler.Handle(client, v)
+		}
+	})
 
 	if client.Store.ID == nil {
 		qrChan, _ := client.GetQRChannel(context.Background())
@@ -93,6 +96,7 @@ func main() {
 	}
 
 	app.Logger.Printf("Application started")
+	defer app.Logger.Printf("Application closed")
 
 	c := make(chan os.Signal, 1)
 	signal.Notify(c, os.Interrupt, syscall.SIGTERM)
