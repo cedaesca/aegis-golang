@@ -57,7 +57,7 @@ var ErrCooldown = errors.New("cooldown")
 var ErrMustUseInPublic = errors.New("must_use_in_public")
 
 type Command interface {
-	Execute(args []string, exCtx *CommandExecutionContext) (*CommandResponse, error)
+	Execute(ctx context.Context, args []string, exCtx *CommandExecutionContext) (*CommandResponse, error)
 	Usage() error
 	Trigger() string
 	Description() string
@@ -113,6 +113,9 @@ func (h *CommandHandler) Register(cmds []Command) {
 func (h *CommandHandler) Handle(wc *whatsmeow.Client, em *events.Message) {
 	var input string
 
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
 	if em.Message.GetExtendedTextMessage() != nil && em.Message.GetExtendedTextMessage().Text != nil && *em.Message.GetExtendedTextMessage().Text != "" {
 		input = *em.Message.GetExtendedTextMessage().Text
 	} else {
@@ -134,9 +137,9 @@ func (h *CommandHandler) Handle(wc *whatsmeow.Client, em *events.Message) {
 	isGroup := em.Info.IsGroup
 
 	if isGroup {
-		sender, _ = h.UserRepository.FindByLID(em.Info.Sender.String())
+		sender, _ = h.UserRepository.FindByLID(ctx, em.Info.Sender.String())
 	} else {
-		sender, _ = h.UserRepository.FindByPhoneNumber(em.Info.Sender.String())
+		sender, _ = h.UserRepository.FindByPhoneNumber(ctx, em.Info.Sender.String())
 	}
 
 	if sender == nil {
@@ -149,24 +152,24 @@ func (h *CommandHandler) Handle(wc *whatsmeow.Client, em *events.Message) {
 	cmd, exists := h.commands[cmdName]
 
 	if !exists {
-		replyWithReaction(wc, em, string(CommandResponseNotFound))
+		replyWithReaction(ctx, wc, em, string(CommandResponseNotFound))
 		return
 	}
 
 	if cmd.IsAdminOnly() && !sender.IsAdmin {
-		replyWithReaction(wc, em, string(CommandResponseForbidden))
+		replyWithReaction(ctx, wc, em, string(CommandResponseForbidden))
 		return
 	}
 
-	hasCd, _ := h.isCommandOnCooldown(cmdName, em.Info.Chat.String(), isGroup)
+	hasCd, _ := h.isCommandOnCooldown(ctx, cmdName, em.Info.Chat.String(), isGroup)
 
 	if hasCd {
-		replyWithReaction(wc, em, string(CommandResponseCooldown))
+		replyWithReaction(ctx, wc, em, string(CommandResponseCooldown))
 		return
 	}
 
 	if !isGroup && cmd.Visibility() == CommandVisibilityPublic {
-		replyWithTextMessage(wc, em, CommandPublicOnlyMessage)
+		replyWithTextMessage(ctx, wc, em, CommandPublicOnlyMessage)
 		return
 	}
 
@@ -181,20 +184,20 @@ func (h *CommandHandler) Handle(wc *whatsmeow.Client, em *events.Message) {
 		aegisPhoneNumber = aegisJID
 	}
 
-	response, err := cmd.Execute(args, &CommandExecutionContext{
+	response, err := cmd.Execute(ctx, args, &CommandExecutionContext{
 		IsGroup:          isGroup,
 		Sender:           sender,
 		AegisPhoneNumber: aegisPhoneNumber,
 	})
 
 	if err == ErrMustUseInPublic {
-		replyWithTextMessage(wc, em, CommandPublicOnlyMessage)
+		replyWithTextMessage(ctx, wc, em, CommandPublicOnlyMessage)
 
 		return
 	}
 
 	if err == ErrInvalidArgs || response == nil {
-		replyWithReaction(wc, em, string(CommandResponseInvalidArguments))
+		replyWithReaction(ctx, wc, em, string(CommandResponseInvalidArguments))
 		return
 	}
 
@@ -209,17 +212,17 @@ func (h *CommandHandler) Handle(wc *whatsmeow.Client, em *events.Message) {
 		sendingResponse = response.Public
 	}
 
-	h.setCooldown(cmd, em, isGroup)
+	h.setCooldown(ctx, cmd, em, isGroup)
 
 	if sendingResponse.Type == ReplyActionTypeMessage {
-		replyWithTextMessage(wc, em, sendingResponse.Text)
+		replyWithTextMessage(ctx, wc, em, sendingResponse.Text)
 	} else {
-		replyWithReaction(wc, em, sendingResponse.Text)
+		replyWithReaction(ctx, wc, em, sendingResponse.Text)
 	}
 }
 
-func replyWithTextMessage(wc *whatsmeow.Client, em *events.Message, textMessage string) (whatsmeow.SendResponse, error) {
-	return wc.SendMessage(context.Background(), em.Info.Chat, &waE2E.Message{
+func replyWithTextMessage(ctx context.Context, wc *whatsmeow.Client, em *events.Message, textMessage string) (whatsmeow.SendResponse, error) {
+	return wc.SendMessage(ctx, em.Info.Chat, &waE2E.Message{
 		ExtendedTextMessage: &waE2E.ExtendedTextMessage{
 			Text: proto.String(textMessage),
 			ContextInfo: &waE2E.ContextInfo{
@@ -231,19 +234,18 @@ func replyWithTextMessage(wc *whatsmeow.Client, em *events.Message, textMessage 
 	})
 }
 
-func replyWithReaction(wc *whatsmeow.Client, em *events.Message, emoji string) (whatsmeow.SendResponse, error) {
+func replyWithReaction(ctx context.Context, wc *whatsmeow.Client, em *events.Message, emoji string) (whatsmeow.SendResponse, error) {
 	reaction := wc.BuildReaction(em.Info.Chat, em.Info.Sender, em.Info.ID, emoji)
 
-	return wc.SendMessage(context.Background(), em.Info.Chat, reaction)
+	return wc.SendMessage(ctx, em.Info.Chat, reaction)
 }
 
 func getRedisCooldownKey(commandTrigger string, chatJid string) string {
 	return fmt.Sprintf("cooldown:%s:%s", commandTrigger, chatJid)
 }
 
-func (h *CommandHandler) setCooldown(cmd Command, em *events.Message, isGroup bool) error {
+func (h *CommandHandler) setCooldown(ctx context.Context, cmd Command, em *events.Message, isGroup bool) error {
 	var cdKey string
-	ctx := context.Background()
 
 	var cd int
 
@@ -260,9 +262,8 @@ func (h *CommandHandler) setCooldown(cmd Command, em *events.Message, isGroup bo
 	return err
 }
 
-func (h *CommandHandler) isCommandOnCooldown(cn string, chatJid string, isGroup bool) (bool, error) {
+func (h *CommandHandler) isCommandOnCooldown(ctx context.Context, cn string, chatJid string, isGroup bool) (bool, error) {
 	cdKey := getRedisCooldownKey(cn, chatJid)
-	ctx := context.Background()
 
 	exists, err := h.RedisClient.Exists(ctx, cdKey).Result()
 

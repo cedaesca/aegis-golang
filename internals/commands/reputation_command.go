@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"context"
 	"fmt"
 	"log"
 
@@ -47,7 +48,7 @@ func NewReputationCommand(l *log.Logger, uRep *repositories.UserRepository, rRep
 	}
 }
 
-func (c *ReputationCommand) Execute(args []string, exCtx *CommandExecutionContext) (*CommandResponse, error) {
+func (c *ReputationCommand) Execute(ctx context.Context, args []string, exCtx *CommandExecutionContext) (*CommandResponse, error) {
 	if len(args) < 2 || len(args) > 3 {
 		return nil, ErrInvalidArgs
 	}
@@ -68,17 +69,17 @@ func (c *ReputationCommand) Execute(args []string, exCtx *CommandExecutionContex
 			isPositiveRep = true
 		}
 
-		return c.giveReputation(target, isPositiveRep, exCtx)
+		return c.giveReputation(ctx, target, isPositiveRep, exCtx)
 	}
 
 	if action == actionShow {
-		return c.showReputation(target, exCtx)
+		return c.showReputation(ctx, target, exCtx)
 	}
 
 	return nil, nil
 }
 
-func (c *ReputationCommand) giveReputation(target string, isPositive bool, exCtx *CommandExecutionContext) (*CommandResponse, error) {
+func (c *ReputationCommand) giveReputation(ctx context.Context, target string, isPositive bool, exCtx *CommandExecutionContext) (*CommandResponse, error) {
 	if !exCtx.IsGroup {
 		return nil, ErrMustUseInPublic
 	}
@@ -89,13 +90,13 @@ func (c *ReputationCommand) giveReputation(target string, isPositive bool, exCtx
 		return nil, err
 	}
 
-	targetUser, err := c.UserRepository.FindByLID(targetLID)
+	targetUser, err := c.UserRepository.FindByLID(ctx, targetLID)
 
 	if err != nil {
 		return nil, err
 	}
 
-	_, err = c.ReputationRepository.GiveReputation(exCtx.Sender, targetUser, isPositive)
+	_, err = c.ReputationRepository.GiveReputation(ctx, exCtx.Sender, targetUser, isPositive)
 
 	if err != nil {
 		c.Logger.Printf("ERROR: Registering reputation: %v", err)
@@ -110,7 +111,7 @@ func (c *ReputationCommand) giveReputation(target string, isPositive bool, exCtx
 	}, nil
 }
 
-func (c *ReputationCommand) showReputation(target string, exCtx *CommandExecutionContext) (*CommandResponse, error) {
+func (c *ReputationCommand) showReputation(ctx context.Context, target string, exCtx *CommandExecutionContext) (*CommandResponse, error) {
 	targetLID, err := FormatLID(target)
 
 	if err != nil && target != checkMyselfTarget {
@@ -123,14 +124,14 @@ func (c *ReputationCommand) showReputation(target string, exCtx *CommandExecutio
 		targetUser = exCtx.Sender
 		err = nil
 	} else {
-		targetUser, err = c.UserRepository.FindByLID(targetLID)
+		targetUser, err = c.UserRepository.FindByLID(ctx, targetLID)
 	}
 
 	if err != nil {
 		return nil, err
 	}
 
-	err = c.UserRepository.DB.Model(targetUser).Association("ReceivedReputation").Find(&targetUser.ReceivedReputation)
+	err = c.UserRepository.DB.WithContext(ctx).Model(targetUser).Association("ReceivedReputation").Find(&targetUser.ReceivedReputation)
 
 	if err != nil {
 		return nil, err
