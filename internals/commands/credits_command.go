@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"context"
 	"log"
 )
 
@@ -28,7 +29,7 @@ func NewCreditsCommand(l *log.Logger) *CreditsCommand {
 	}
 }
 
-func (c *CreditsCommand) Execute(args []string, exCtx *CommandExecutionContext) (*CommandResponse, error) {
+func (c *CreditsCommand) Execute(ctx context.Context, args []string, exCtx *CommandExecutionContext) (*CommandResponse, error) {
 	return &CommandResponse{
 		Private: &Reply{
 			Text: "*Aegis*\n\nDesarollado por: César Escudero\n\nGitHub: https://github.com/cedaesca",
