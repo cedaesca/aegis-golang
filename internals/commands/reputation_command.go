@@ -112,7 +112,7 @@ func (c *ReputationCommand) giveReputation(ctx context.Context, target string, i
 }
 
 func (c *ReputationCommand) showReputation(ctx context.Context, target string, exCtx *CommandExecutionContext) (*CommandResponse, error) {
-	targetLID, err := FormatLID(target)
+	targetSearchValue, err := FormatLID(target)
 
 	if err != nil && target != checkMyselfTarget {
 		return nil, err
@@ -124,7 +124,7 @@ func (c *ReputationCommand) showReputation(ctx context.Context, target string, e
 		targetUser = exCtx.Sender
 		err = nil
 	} else {
-		targetUser, err = c.UserRepository.FindByLID(ctx, targetLID)
+		targetUser, err = c.UserRepository.FindByLID(ctx, targetSearchValue)
 	}
 
 	if err != nil {
