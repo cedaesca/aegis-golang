@@ -18,7 +18,7 @@ type VerificationCommand struct {
 	UserRepository *repositories.UserRepository
 }
 
-func NewVerificationCommand(l *log.Logger, uRep *repositories.UserRepository, rRep *repositories.ReputationRepository) *VerificationCommand {
+func NewVerificationCommand(l *log.Logger, uRep *repositories.UserRepository) *VerificationCommand {
 	return &VerificationCommand{
 		BaseCommand: BaseCommand{
 			Logger:               l,
