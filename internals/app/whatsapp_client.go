@@ -51,17 +51,20 @@ func NewWhatsappBot(db *gorm.DB, l *log.Logger, groupJid string, ch *commands.Co
 	clientLog := waLog.Stdout("Client", logLvl, true)
 	client := whatsmeow.NewClient(deviceStore, clientLog)
 
-	client.AddEventHandler(func(evt interface{}) {
-		switch v := evt.(type) {
+	parsedGroupJid, err := types.ParseJID(groupJid)
 
-		case *events.Message:
-			if v.Info.IsFromMe {
-				return
-			}
+	if err != nil {
+		return nil, err
+	}
 
-			go ch.Handle(client, v)
-		}
-	})
+	bot := &WhatsAppBot{
+		DB:       db,
+		Logger:   l,
+		Client:   client,
+		GroupJid: parsedGroupJid,
+	}
+
+	client.AddEventHandler(bot.registerEventHandlers(ch))
 
 	if client.Store.ID == nil {
 		qrChan, _ := client.GetQRChannel(context.Background())
@@ -93,18 +96,7 @@ func NewWhatsappBot(db *gorm.DB, l *log.Logger, groupJid string, ch *commands.Co
 		}
 	}
 
-	parsedGroupJid, err := types.ParseJID(groupJid)
-
-	if err != nil {
-		return nil, err
-	}
-
-	return &WhatsAppBot{
-		DB:       db,
-		Logger:   l,
-		Client:   client,
-		GroupJid: parsedGroupJid,
-	}, nil
+	return bot, nil
 }
 
 func (wb *WhatsAppBot) SyncParticipants() error {
@@ -164,4 +156,24 @@ func (wb *WhatsAppBot) SyncParticipants() error {
 	}
 
 	return nil
+}
+
+func (wb *WhatsAppBot) registerEventHandlers(ch *commands.CommandHandler) func(evt interface{}) {
+	return func(evt interface{}) {
+		switch v := evt.(type) {
+		case *events.Message:
+			if v.Info.IsFromMe {
+				return
+			}
+
+			go ch.Handle(wb.Client, v)
+
+		case *events.GroupInfo:
+			if len(v.Join) > 0 || len(v.Leave) > 0 {
+				if err := wb.SyncParticipants(); err != nil {
+					wb.Logger.Printf("failed to sync participants: %v", err)
+				}
+			}
+		}
+	}
 }
