@@ -56,19 +56,23 @@ var ErrInvalidArgs = errors.New("invalid_args")
 var ErrNoPerms = errors.New("no_permissions")
 var ErrCooldown = errors.New("cooldown")
 var ErrMustUseInPublic = errors.New("must_use_in_public")
-var ErrInvalidPhoneNumberArgument = errors.New("invalid_phone_number_argument")
 var ErrInvalidTarget = errors.New("invalid_target")
+
+type BaseCommand struct {
+	Logger               *log.Logger
+	trigger              string
+	description          string
+	groupCooldown        int
+	personalCooldown     int
+	enforceGroupCooldown bool
+	isAdminOnly          bool
+	visibility           CommandVisibility
+}
 
 type Command interface {
 	Execute(ctx context.Context, args []string, exCtx *CommandExecutionContext) (*CommandResponse, error)
 	Usage() error
-	Trigger() string
-	Description() string
-	GroupCooldown() int
-	PersonalCooldown() int
-	EnforceGroupCooldown() bool
-	IsAdminOnly() bool
-	Visibility() CommandVisibility
+	Base() *BaseCommand
 }
 
 type Reply struct {
@@ -103,13 +107,14 @@ func NewCommandHandler(l *log.Logger, urp *repositories.UserRepository, rc *redi
 	}
 }
 
-func (h *CommandHandler) register(name string, cmd Command) {
-	h.commands[name] = cmd
+func (h *CommandHandler) register(cmd Command) {
+	base := cmd.Base()
+	h.commands[base.trigger] = cmd
 }
 
 func (h *CommandHandler) Register(cmds []Command) {
 	for _, cmd := range cmds {
-		h.register(cmd.Trigger(), cmd)
+		h.register(cmd)
 	}
 }
 
@@ -159,7 +164,9 @@ func (h *CommandHandler) Handle(wc *whatsmeow.Client, em *events.Message) {
 		return
 	}
 
-	if cmd.IsAdminOnly() && !sender.IsAdmin {
+	base := cmd.Base()
+
+	if base.isAdminOnly && !sender.IsAdmin {
 		replyWithReaction(ctx, wc, em, string(CommandResponseForbidden))
 		return
 	}
@@ -171,7 +178,7 @@ func (h *CommandHandler) Handle(wc *whatsmeow.Client, em *events.Message) {
 		return
 	}
 
-	if !isGroup && cmd.Visibility() == CommandVisibilityPublic {
+	if !isGroup && base.visibility == CommandVisibilityPublic {
 		replyWithTextMessage(ctx, wc, em, CommandPublicOnlyMessage)
 		return
 	}
@@ -219,7 +226,7 @@ func (h *CommandHandler) Handle(wc *whatsmeow.Client, em *events.Message) {
 	sendingResponse := response.Private
 
 	if err != nil {
-		h.Logger.Printf("ERROR: Executing command: %s - %v", cmd.Trigger(), err)
+		h.Logger.Printf("ERROR: Executing command: %s - %v", base.trigger, err)
 		return
 	}
 
@@ -264,12 +271,14 @@ func (h *CommandHandler) setCooldown(ctx context.Context, cmd Command, em *event
 
 	var cd int
 
-	if isGroup && cmd.EnforceGroupCooldown() {
-		cdKey = getRedisCooldownKey(cmd.Trigger(), em.Info.Chat.String())
-		cd = cmd.GroupCooldown()
+	base := cmd.Base()
+
+	if isGroup && base.enforceGroupCooldown {
+		cdKey = getRedisCooldownKey(base.trigger, em.Info.Chat.String())
+		cd = base.groupCooldown
 	} else {
-		cdKey = getRedisCooldownKey(cmd.Trigger(), em.Info.Sender.String())
-		cd = cmd.PersonalCooldown()
+		cdKey = getRedisCooldownKey(base.trigger, em.Info.Sender.String())
+		cd = base.personalCooldown
 	}
 
 	_, err := h.RedisClient.Set(ctx, cdKey, "", time.Duration(cd)*time.Second).Result()
@@ -325,4 +334,11 @@ func FormatWhatsappPhoneNumber(unformattedPhoneNumber string) (string, error) {
 	}
 
 	return normalized + "@s.whatsapp.net", nil
+}
+
+func successReactionResponse() *Reply {
+	return &Reply{
+		Type: ReplyActionTypeReaction,
+		Text: string(CommandResponseSuccess),
+	}
 }

@@ -22,30 +22,25 @@ const negativeRepArg string = "negativa"
 const negativeRepArgAlt string = "negativo"
 
 type ReputationCommand struct {
-	Logger               *log.Logger
+	BaseCommand
 	UserRepository       *repositories.UserRepository
 	ReputationRepository *repositories.ReputationRepository
-	trigger              string
-	description          string
-	groupCooldown        int
-	personalCooldown     int
-	enforceGroupCooldown bool
-	isAdminOnly          bool
-	visibility           CommandVisibility
 }
 
 func NewReputationCommand(l *log.Logger, uRep *repositories.UserRepository, rRep *repositories.ReputationRepository) *ReputationCommand {
 	return &ReputationCommand{
-		Logger:               l,
+		BaseCommand: BaseCommand{
+			Logger:               l,
+			trigger:              "rep",
+			description:          "Interactúa con la reputación personal o de otro participante",
+			groupCooldown:        CommandDefaultGroupCooldown,
+			personalCooldown:     CommandDefaultPersonalCooldown,
+			enforceGroupCooldown: false,
+			isAdminOnly:          false,
+			visibility:           CommandVisibilityAll,
+		},
 		UserRepository:       uRep,
 		ReputationRepository: rRep,
-		trigger:              "rep",
-		description:          "Interactúa con la reputación personal o de otro participante",
-		groupCooldown:        CommandDefaultGroupCooldown,
-		personalCooldown:     CommandDefaultPersonalCooldown,
-		enforceGroupCooldown: false,
-		isAdminOnly:          false,
-		visibility:           CommandVisibilityAll,
 	}
 }
 
@@ -151,6 +146,10 @@ func (c *ReputationCommand) showReputation(ctx context.Context, target string, e
 		return nil, err
 	}
 
+	if targetUser == nil {
+		return nil, ErrInvalidTarget
+	}
+
 	err = c.UserRepository.DB.WithContext(ctx).Model(targetUser).Association("ReceivedReputation").Find(&targetUser.ReceivedReputation)
 
 	if err != nil {
@@ -168,10 +167,16 @@ func (c *ReputationCommand) showReputation(ctx context.Context, target string, e
 		}
 	}
 
+	verification := ""
+
+	if targetUser.VerifiedAt != nil {
+		verification = "\n---\n✅ Documentación verificada"
+	}
+
 	return &CommandResponse{
 		Private: &Reply{
 			Type: ReplyActionTypeMessage,
-			Text: fmt.Sprintf("🔼 %d | 🔽 %d", cPositiveReputation, cNegativeReputation),
+			Text: fmt.Sprintf("🔼 %d | 🔽 %d%s", cPositiveReputation, cNegativeReputation, verification),
 		},
 	}, nil
 }
@@ -180,30 +185,6 @@ func (c *ReputationCommand) Usage() error {
 	return nil
 }
 
-func (c *ReputationCommand) Trigger() string {
-	return c.trigger
-}
-
-func (c *ReputationCommand) Description() string {
-	return c.description
-}
-
-func (c *ReputationCommand) GroupCooldown() int {
-	return c.groupCooldown
-}
-
-func (c *ReputationCommand) EnforceGroupCooldown() bool {
-	return c.enforceGroupCooldown
-}
-
-func (c *ReputationCommand) IsAdminOnly() bool {
-	return c.isAdminOnly
-}
-
-func (c *ReputationCommand) Visibility() CommandVisibility {
-	return c.visibility
-}
-
-func (c *ReputationCommand) PersonalCooldown() int {
-	return c.personalCooldown
+func (c *ReputationCommand) Base() *BaseCommand {
+	return &c.BaseCommand
 }
