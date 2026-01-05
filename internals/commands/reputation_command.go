@@ -170,7 +170,7 @@ func (c *ReputationCommand) showReputation(ctx context.Context, target string, e
 	verification := ""
 
 	if targetUser.VerifiedAt != nil {
-		verification = "\n---\n✅ Documentación verificada"
+		verification = "\n----\n✅ Documentación verificada"
 	}
 
 	return &CommandResponse{
