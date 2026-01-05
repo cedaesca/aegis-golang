@@ -144,13 +144,14 @@ func (h *CommandHandler) Handle(wc *whatsmeow.Client, em *events.Message) {
 
 	isGroup := em.Info.IsGroup
 
-	if isGroup {
-		sender, _ = h.UserRepository.FindByLID(ctx, em.Info.Sender.String())
-	} else {
+	sender, _ = h.UserRepository.FindByLID(ctx, em.Info.Sender.String())
+
+	if sender == nil {
 		sender, _ = h.UserRepository.FindByPhoneNumber(ctx, em.Info.Sender.String())
 	}
 
 	if sender == nil {
+		h.Logger.Printf("ERROR: Non group participant interaction: %s", em.Info.Sender.String())
 		return
 	}
 
@@ -160,6 +161,7 @@ func (h *CommandHandler) Handle(wc *whatsmeow.Client, em *events.Message) {
 	cmd, exists := h.commands[cmdName]
 
 	if !exists {
+		h.Logger.Printf("ERROR: Unexistent command execution attempt - %s", sender.PhoneNumber)
 		replyWithReaction(ctx, wc, em, string(CommandResponseNotFound))
 		return
 	}
@@ -167,6 +169,7 @@ func (h *CommandHandler) Handle(wc *whatsmeow.Client, em *events.Message) {
 	base := cmd.Base()
 
 	if base.isAdminOnly && !sender.IsAdmin {
+		h.Logger.Printf("ERROR: Unauthorized admin command execution attempt - %s", sender.PhoneNumber)
 		replyWithReaction(ctx, wc, em, string(CommandResponseForbidden))
 		return
 	}
@@ -174,11 +177,13 @@ func (h *CommandHandler) Handle(wc *whatsmeow.Client, em *events.Message) {
 	hasCd, _ := h.isCommandOnCooldown(ctx, cmdName, em.Info.Chat.String(), isGroup)
 
 	if hasCd {
+		h.Logger.Printf("ERROR: Command execution attempt during cooldown - %s", sender.PhoneNumber)
 		replyWithReaction(ctx, wc, em, string(CommandResponseCooldown))
 		return
 	}
 
 	if !isGroup && base.visibility == CommandVisibilityPublic {
+		h.Logger.Printf("ERROR: Command execution attempt in wrong visibility - %s", sender.PhoneNumber)
 		replyWithTextMessage(ctx, wc, em, CommandPublicOnlyMessage)
 		return
 	}
@@ -203,9 +208,15 @@ func (h *CommandHandler) Handle(wc *whatsmeow.Client, em *events.Message) {
 	response, err := cmd.Execute(ctx, args, exCtx)
 
 	if err == ErrMustUseInPublic {
+		h.Logger.Printf("ERROR: Command execution attempt in wrong visibility - %s", sender.PhoneNumber)
+
 		replyWithTextMessage(ctx, wc, em, CommandPublicOnlyMessage)
 
 		return
+	}
+
+	if err == ErrInvalidTarget {
+		h.Logger.Printf("ERROR: Invalid target argument for command %s - %s", cmdName, sender.PhoneNumber)
 	}
 
 	if err == ErrInvalidTarget && exCtx.IsGroup {
@@ -219,7 +230,10 @@ func (h *CommandHandler) Handle(wc *whatsmeow.Client, em *events.Message) {
 	}
 
 	if err == ErrInvalidArgs || response == nil {
+		h.Logger.Printf("ERROR: Invalid arguments for command %s - %s", cmdName, sender.PhoneNumber)
+
 		replyWithReaction(ctx, wc, em, string(CommandResponseInvalidArguments))
+
 		return
 	}
 
