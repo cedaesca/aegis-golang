@@ -47,14 +47,17 @@ const (
 )
 
 const (
-	CommandNotFoundMessage   = "No se encontró ningún comando con ese nombre. Utilice /ayuda para ver los comandos disponibles."
-	CommandPublicOnlyMessage = "Éste comando solo puede utilizarse en el grupo."
+	CommandNotFoundMessage      = "No se encontró ningún comando con ese nombre. Utilice /ayuda para ver los comandos disponibles."
+	CommandPublicOnlyMessage    = "Éste comando solo puede utilizarse en el grupo."
+	CommandInvalidTargetMessage = "El target del comando no es válido. Si es un número de teléfono asegúrese de incluir el código de país\n\nEjemplo: *+58*4145556667.\n\n*Nota*: No incluya el cero de la telefónica: ~0414~ -> *414*"
 )
 
 var ErrInvalidArgs = errors.New("invalid_args")
 var ErrNoPerms = errors.New("no_permissions")
 var ErrCooldown = errors.New("cooldown")
 var ErrMustUseInPublic = errors.New("must_use_in_public")
+var ErrInvalidPhoneNumberArgument = errors.New("invalid_phone_number_argument")
+var ErrInvalidTarget = errors.New("invalid_target")
 
 type Command interface {
 	Execute(ctx context.Context, args []string, exCtx *CommandExecutionContext) (*CommandResponse, error)
@@ -184,15 +187,27 @@ func (h *CommandHandler) Handle(wc *whatsmeow.Client, em *events.Message) {
 		aegisPhoneNumber = aegisJID
 	}
 
-	response, err := cmd.Execute(ctx, args, &CommandExecutionContext{
+	exCtx := &CommandExecutionContext{
 		IsGroup:          isGroup,
 		Sender:           sender,
 		AegisPhoneNumber: aegisPhoneNumber,
-	})
+	}
+
+	response, err := cmd.Execute(ctx, args, exCtx)
 
 	if err == ErrMustUseInPublic {
 		replyWithTextMessage(ctx, wc, em, CommandPublicOnlyMessage)
 
+		return
+	}
+
+	if err == ErrInvalidTarget && exCtx.IsGroup {
+		replyWithReaction(ctx, wc, em, string(CommandResponseInvalidArguments))
+		return
+	}
+
+	if err == ErrInvalidTarget && !exCtx.IsGroup {
+		replyWithTextMessage(ctx, wc, em, CommandInvalidTargetMessage)
 		return
 	}
 
@@ -292,4 +307,22 @@ func FormatLID(unformattedLID string) (string, error) {
 	}
 
 	return "", ErrInvalidArgs
+}
+
+func FormatWhatsappPhoneNumber(unformattedPhoneNumber string) (string, error) {
+	var digitsBuilder strings.Builder
+
+	for _, char := range unformattedPhoneNumber {
+		if char >= '0' && char <= '9' {
+			digitsBuilder.WriteRune(char)
+		}
+	}
+
+	normalized := digitsBuilder.String()
+
+	if len(normalized) < 5 {
+		return "", ErrInvalidTarget
+	}
+
+	return normalized + "@s.whatsapp.net", nil
 }
