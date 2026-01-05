@@ -86,6 +86,7 @@ func InitCommands(l *log.Logger, repos *repositories.Repositories) []commands.Co
 	return []commands.Command{
 		commands.NewCreditsCommand(l),
 		commands.NewReputationCommand(l, repos.UserRepository, repos.ReputationRepository),
+		commands.NewVerificationCommand(l, repos.UserRepository),
 	}
 }
 
