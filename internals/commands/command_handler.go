@@ -144,10 +144,20 @@ func (h *CommandHandler) Handle(wc *whatsmeow.Client, em *events.Message) {
 
 	isGroup := em.Info.IsGroup
 
-	sender, _ = h.UserRepository.FindByLID(ctx, em.Info.Sender.String())
+	originalSenderJID := em.Info.Sender.String()
+
+	sender, _ = h.UserRepository.FindByLID(ctx, originalSenderJID)
 
 	if sender == nil {
-		sender, _ = h.UserRepository.FindByPhoneNumber(ctx, em.Info.Sender.String())
+		sender, _ = h.UserRepository.FindByPhoneNumber(ctx, originalSenderJID)
+	}
+
+	if sender == nil {
+		jidWithoutDevice := stripDeviceResource(originalSenderJID)
+
+		if jidWithoutDevice != originalSenderJID {
+			sender, _ = h.UserRepository.FindByPhoneNumber(ctx, jidWithoutDevice)
+		}
 	}
 
 	if sender == nil {
@@ -314,6 +324,23 @@ func (h *CommandHandler) isCommandOnCooldown(ctx context.Context, cn string, cha
 	}
 
 	return false, nil
+}
+
+// stripDeviceResource removes the optional :device suffix from WhatsApp JIDs.
+func stripDeviceResource(jid string) string {
+	atIndex := strings.Index(jid, "@")
+	if atIndex == -1 {
+		return jid
+	}
+
+	user := jid[:atIndex]
+	domain := jid[atIndex:]
+
+	if colonIndex := strings.Index(user, ":"); colonIndex != -1 {
+		return user[:colonIndex] + domain
+	}
+
+	return jid
 }
 
 func FormatLID(unformattedLID string) (string, error) {
