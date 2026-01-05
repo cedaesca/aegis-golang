@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"context"
+	"time"
 
 	"github.com/cedaesca/aegis-golang/internals/models"
 	"gorm.io/gorm"
@@ -59,4 +60,18 @@ func (r *UserRepository) FindByLID(ctx context.Context, lid string) (*models.Use
 	}
 
 	return &user, nil
+}
+
+func (r *UserRepository) ApproveVerification(ctx context.Context, target *models.User, verifier *models.User) error {
+	return r.DB.WithContext(ctx).Model(target).Updates(map[string]interface{}{
+		"verified_at":    time.Now().UTC(),
+		"verified_by_id": verifier.ID,
+	}).Error
+}
+
+func (r *UserRepository) RemoveVerification(ctx context.Context, target *models.User) error {
+	return r.DB.WithContext(ctx).Model(target).Updates(map[string]interface{}{
+		"verified_at":    nil,
+		"verified_by_id": nil,
+	}).Error
 }

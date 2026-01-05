@@ -22,4 +22,7 @@ type User struct {
 	BannedBy           *User        `gorm:"foreignKey:BannedById"`
 	GivenReputation    []Reputation `gorm:"foreignKey:GiverId"`
 	ReceivedReputation []Reputation `gorm:"foreignKey:ReceiverId"`
+	VerifiedAt         *time.Time
+	VerifiedByID       *uint
+	VerifiedBy         *User `gorm:"foreignKey:VerifiedByID"`
 }

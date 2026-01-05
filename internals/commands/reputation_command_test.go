@@ -89,7 +89,7 @@ func TestReputationCommandExecuteShowMultiWordTarget(t *testing.T) {
 	ctx := context.Background()
 
 	sender := &models.User{JID: "sender@jid", LID: "111@lid", PhoneNumber: "111"}
-	target := &models.User{JID: "target@jid", LID: "5491112345678@s.whatsapp.net", PhoneNumber: "222"}
+	target := &models.User{JID: "target@jid", LID: "5491112345678@s.whatsapp.net", PhoneNumber: "5491112345678@s.whatsapp.net"}
 	giver := &models.User{JID: "giver@jid", LID: "333@lid", PhoneNumber: "333"}
 
 	if err := db.Create(sender).Error; err != nil {

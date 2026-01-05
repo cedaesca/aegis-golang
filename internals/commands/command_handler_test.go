@@ -28,13 +28,13 @@ func TestFormatWhatsappPhoneNumber(t *testing.T) {
 			name:    "not enough digits",
 			input:   "1234",
 			want:    "",
-			wantErr: ErrInvalidPhoneNumberArgument,
+			wantErr: ErrInvalidTarget,
 		},
 		{
 			name:    "no digits available",
 			input:   "abc++--",
 			want:    "",
-			wantErr: ErrInvalidPhoneNumberArgument,
+			wantErr: ErrInvalidTarget,
 		},
 		{
 			name:    "mixed alphanumerics but valid",
