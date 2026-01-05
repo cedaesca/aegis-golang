@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"strings"
 
 	"github.com/cedaesca/aegis-golang/internals/models"
 	"github.com/cedaesca/aegis-golang/internals/repositories"
@@ -49,12 +50,22 @@ func NewReputationCommand(l *log.Logger, uRep *repositories.UserRepository, rRep
 }
 
 func (c *ReputationCommand) Execute(ctx context.Context, args []string, exCtx *CommandExecutionContext) (*CommandResponse, error) {
-	if len(args) < 2 || len(args) > 3 {
+	if len(args) < 2 {
 		return nil, ErrInvalidArgs
 	}
 
 	action := args[0]
-	target := args[1]
+
+	if action != actionShow && len(args) > 3 {
+		return nil, ErrInvalidArgs
+	}
+
+	targetArgs := args[1:]
+	target := targetArgs[0]
+
+	if action == actionShow {
+		target = strings.TrimSpace(strings.Join(targetArgs, " "))
+	}
 
 	if action == actionGive {
 		var isPositiveRep bool
@@ -112,7 +123,14 @@ func (c *ReputationCommand) giveReputation(ctx context.Context, target string, i
 }
 
 func (c *ReputationCommand) showReputation(ctx context.Context, target string, exCtx *CommandExecutionContext) (*CommandResponse, error) {
-	targetLID, err := FormatLID(target)
+	var targetSearchValue string
+	var err error
+
+	if exCtx.IsGroup {
+		targetSearchValue, err = FormatLID(target)
+	} else {
+		targetSearchValue, err = FormatWhatsappPhoneNumber(target)
+	}
 
 	if err != nil && target != checkMyselfTarget {
 		return nil, err
@@ -123,8 +141,10 @@ func (c *ReputationCommand) showReputation(ctx context.Context, target string, e
 	if target == checkMyselfTarget {
 		targetUser = exCtx.Sender
 		err = nil
+	} else if exCtx.IsGroup {
+		targetUser, err = c.UserRepository.FindByLID(ctx, targetSearchValue)
 	} else {
-		targetUser, err = c.UserRepository.FindByLID(ctx, targetLID)
+		targetUser, err = c.UserRepository.FindByPhoneNumber(ctx, targetSearchValue)
 	}
 
 	if err != nil {
