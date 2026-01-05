@@ -1,0 +1,40 @@
+name: Deploy to VPS
+
+on:
+  push:
+    branches:
+      - master
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup SSH
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.VPS_SSH_KEY }}
+
+      - name: Deploy to VPS
+        run: |
+          ssh -o StrictHostKeyChecking=no ${{ vars.VPS_USER }}@${{ vars.VPS_HOST }} << 'EOF'
+            set -e
+            echo "📂 Entrando al proyecto..."
+            cd /var/opt/aegis-golang
+
+            echo "⬇️ Actualizando código desde master..."
+            git checkout master
+            git pull origin master
+
+            echo "🚀 Compilando binario Go..."
+            go build -o aegis-bot ./cmd/aegis/main.go
+
+            echo "🔄 Reiniciando servicio systemd..."
+            sudo systemctl daemon-reload
+            sudo systemctl restart aegis-bot.service
+
+            echo "✅ Deploy completado"
+          EOF
